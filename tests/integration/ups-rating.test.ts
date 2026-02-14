@@ -37,6 +37,8 @@ import {
   validRateRequest,
   groundOnlyRateRequest,
   multiPackageRateRequest,
+  shopWithTransitRequest,
+  rateWithTransitRequest,
   testUPSConfig,
   originAddress,
   destinationAddress,
@@ -211,6 +213,42 @@ describe('UPS Request Mapping', () => {
     await upsCarrier.getRates(validRateRequest);
     const rateRequests = mockHttp.getRequestsTo('rating');
     expect(rateRequests[0].url).toContain('/v2409/');
+  });
+});
+
+// ═══════════════════════════════════════════
+// TRANSIT TIME: PATH OPTIONS + QUERY PARAM
+// ═══════════════════════════════════════════
+
+describe('UPS Transit time (Shoptimeintransit / Ratetimeintransit + additionalinfo)', () => {
+  it('should use Shoptimeintransit path and additionalinfo=timeintransit when includeTransitTime true, no service level', async () => {
+    stubSuccessfulRateCall();
+    await upsCarrier.getRates(shopWithTransitRequest);
+    const rateRequests = mockHttp.getRequestsTo('rating');
+    expect(rateRequests[0].url).toContain('/Shoptimeintransit');
+    expect(rateRequests[0].url).toContain('additionalinfo=timeintransit');
+  });
+
+  it('should use Ratetimeintransit path and additionalinfo=timeintransit when includeTransitTime true and service level set', async () => {
+    stubSuccessfulRateCall(singleRateResponse);
+    await upsCarrier.getRates(rateWithTransitRequest);
+    const rateRequests = mockHttp.getRequestsTo('rating');
+    expect(rateRequests[0].url).toContain('/Ratetimeintransit');
+    expect(rateRequests[0].url).toContain('additionalinfo=timeintransit');
+  });
+
+  it('should not add query param when includeTransitTime is false or omitted', async () => {
+    stubSuccessfulRateCall();
+    await upsCarrier.getRates(validRateRequest);
+    const rateRequests = mockHttp.getRequestsTo('rating');
+    expect(rateRequests[0].url).not.toContain('additionalinfo');
+    expect(rateRequests[0].url).toContain('/Shop');
+  });
+
+  it('should return quotes successfully when using transit path and query', async () => {
+    stubSuccessfulRateCall();
+    const quotes = await upsCarrier.getRates(shopWithTransitRequest);
+    expect(quotes.length).toBeGreaterThan(0);
   });
 });
 

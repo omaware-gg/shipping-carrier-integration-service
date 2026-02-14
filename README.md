@@ -1,6 +1,15 @@
 # Shipping Carrier Integration Service
 
-A service that wraps the UPS Rating API and is designed for multi-carrier extensibility (FedEx, USPS, DHL). Built with clean architecture, strong typing, token lifecycle management, and comprehensive integration tests.
+A service that wraps the **UPS Rating API** and is designed for multi-carrier extensibility (FedEx, USPS, DHL). It provides normalized rate shopping, OAuth2 token management, and a clean hexagonal architecture.
+
+**Features:**
+- **Rate shopping** — Origin, destination, packages; optional service level; normalized quotes (no carrier-specific shapes exposed).
+- **UPS OAuth2** — Client credentials, in-memory token cache, automatic refresh on expiry, transparent to callers.
+- **Extensible carriers** — `CarrierProvider` interface and registry; add carriers without changing existing code.
+- **Transit time** — Optional `includeTransitTime` uses UPS path options (`Shoptimeintransit` / `Ratetimeintransit`) and query param `additionalinfo=timeintransit`.
+- **Structured errors** — Network, HTTP, rate limit, auth, validation, malformed response, timeout; consistent `CarrierError` shape.
+- **Validation** — TypeScript + Zod for addresses, packages, rate requests, and API responses.
+- **Tests** — 52 integration tests with stubbed HTTP; no real API calls.
 
 ---
 
@@ -31,12 +40,12 @@ The project follows **Hexagonal Architecture** (Ports & Adapters) with clear lay
 
 ### Layer Rules
 
-| Layer | Can depend on | Cannot depend on |
-|-------|--------------|-----------------|
-| Domain | Nothing (pure) | Application, Infrastructure |
-| Application | Domain | Infrastructure |
-| Infrastructure | Domain, Shared | Application |
-| Shared | Nothing | Any layer |
+| Layer         | Can depend on     | Cannot depend on        |
+|---------------|-------------------|-------------------------|
+| Domain        | Nothing (pure)    | Application, Infrastructure |
+| Application   | Domain            | Infrastructure          |
+| Infrastructure| Domain, Shared   | Application             |
+| Shared        | Nothing           | Any layer               |
 
 ---
 
@@ -46,9 +55,9 @@ The project follows **Hexagonal Architecture** (Ports & Adapters) with clear lay
 src/
   domain/
     models/
-      address.ts          # Normalised shipping address
-      package.ts          # Package weight, dimensions, type
-      rate.ts             # RateRequest, RateQuote, RateResponse
+      address.ts           # Normalized shipping address
+      package.ts           # Package weight, dimensions, type
+      rate.ts              # RateRequest, RateQuote, RateResponse
     carriers/
       carrier.interface.ts # CarrierProvider + CarrierRegistry interfaces
       carrier.registry.ts  # Default in-memory registry
@@ -79,7 +88,7 @@ src/
 
 tests/
   integration/
-    ups-rating.test.ts     # 45 integration tests
+    ups-rating.test.ts     # 52 integration tests
     fixtures/              # Stubbed UPS API responses
     helpers/               # MockHttpClient for test seam
 ```
@@ -90,69 +99,55 @@ tests/
 
 ### 1. Carrier Abstraction via Interface
 
-Every carrier implements `CarrierProvider`. The application layer calls carriers through this interface — it never imports `UPSCarrier` directly. Adding FedEx means implementing `CarrierProvider` and registering it; zero changes to existing code (Open/Closed Principle).
+Every carrier implements `CarrierProvider`. The application layer uses only this interface. Adding a new carrier (e.g. FedEx) means implementing the interface and registering it — no changes to existing code (Open/Closed Principle).
 
 ### 2. Domain Models Never Leak Carrier Shapes
 
-The UPS API uses deeply nested objects with codes like `"03"` for Ground. The caller sees `serviceLevel: 'GROUND'` and `totalCost: { amount: 13.75, currency: 'USD' }`. All UPS-specific formats live exclusively in `upsMapper.ts` and `upsSchemas.ts`.
+UPS-specific structures stay in the infrastructure layer. Callers see `serviceLevel: 'GROUND'`, `totalCost: { amount, currency }`, and optional `estimatedTransitDays` / `guaranteedDelivery`.
 
 ### 3. Token Lifecycle is Transparent
 
-`UPSOAuthClient` handles acquisition, caching, TTL, and refresh. It prevents thundering-herd with inflight request deduplication. The carrier provider just calls `getAccessToken()` and always receives a valid token.
+`UPSOAuthClient` handles acquisition, caching, TTL, and refresh, with inflight-request deduplication. Carriers call `getAccessToken()` and receive a valid token without dealing with expiry.
 
 ### 4. HttpClient as Test Seam
 
-The `HttpClient` interface is the critical testing boundary. Tests inject `MockHttpClient` to control every HTTP response. This enables full pipeline testing — from Zod validation through mapping to response normalisation — without network calls.
+The `HttpClient` interface is the testing boundary. Tests inject `MockHttpClient` to control responses, enabling full pipeline tests (validation → mapping → HTTP → parsing → normalization) without real network calls.
 
 ### 5. Zod for Runtime Validation
 
-TypeScript types are compile-time only. Zod validates at runtime:
-- **Inbound**: rate request inputs before sending to UPS
-- **Outbound**: UPS API responses before mapping to domain models
-
-This catches malformed data at the boundary instead of deep in business logic.
+Zod validates at the boundary: rate request inputs before calling UPS, and UPS responses before mapping to domain models. TypeScript covers compile-time types.
 
 ### 6. Structured Error System
 
-All errors are `CarrierError` instances with:
-- `type` enum for programmatic handling
-- `carrier` identifier
-- `retryable` flag
-- `statusCode`, `retryAfterSeconds` when applicable
-- `toJSON()` for consistent API responses
+All carrier failures are `CarrierError` with `type`, `carrier`, `retryable`, optional `statusCode` / `retryAfterSeconds`, and `toJSON()`. Factory helpers (`networkError()`, `authError()`, etc.) keep the shape consistent.
 
-Factory helpers (`networkError()`, `authError()`, etc.) enforce consistency.
+### 7. Result Type in Use Cases
 
-### 7. Result Type Over Exceptions
-
-The use case returns `Result<RateResponse, CarrierError>` — callers destructure `{ ok, value }` or `{ ok, error }` without try/catch. This makes error handling explicit and visible.
+`GetRatesUseCase` returns `Result<RateResponse, CarrierError>`. Callers use `result.ok` and `result.value` or `result.error` instead of try/catch.
 
 ---
 
 ## Tradeoffs
 
-| Decision | Benefit | Cost |
-|----------|---------|------|
-| In-memory token cache | Simple, no external deps | Lost on restart, not shared across instances |
-| Zod validation on every request | Catches bad data early | Slight performance overhead |
-| `Result<T, E>` in use cases | Explicit error handling | Extra boilerplate vs try/catch |
-| No HTTP retry logic built in | Simpler code | Callers must implement retry if needed |
-| Fetch-based HTTP client | Zero dependencies | Less feature-rich than Axios |
+| Decision                  | Benefit                    | Cost |
+|---------------------------|----------------------------|------|
+| In-memory token cache     | Simple, no extra deps      | Lost on restart; not shared across instances |
+| Zod on every request      | Catches bad data early     | Small performance cost |
+| `Result<T, E>` in use cases | Explicit error handling  | More boilerplate than try/catch |
+| No built-in HTTP retry    | Simpler code               | Callers implement retry if needed |
+| Fetch-based HTTP client   | No extra dependencies      | Fewer features than e.g. Axios |
 
 ---
 
 ## Future Improvements
 
-- **FedEx/USPS/DHL providers**: Implement `CarrierProvider` for each carrier
-- **Redis token cache**: Share tokens across service instances
-- **HTTP retry with exponential backoff**: Built into the HTTP client
-- **Circuit breaker**: Prevent cascading failures when a carrier is down
-- **Rate caching**: Cache quotes for identical requests with short TTL
-- **Label generation**: Extend `CarrierProvider` with `createLabel()` method
-- **Tracking**: Extend with `trackShipment()` method
-- **Webhook support**: Real-time tracking updates
-- **OpenTelemetry**: Distributed tracing across carrier calls
-- **Rate limiting**: Client-side rate limiting per carrier
+- **FedEx / USPS / DHL** — Implement `CarrierProvider` for each.
+- **Redis token cache** — Share tokens across instances.
+- **HTTP retry** — Exponential backoff in the HTTP client.
+- **Circuit breaker** — Limit impact when a carrier is down.
+- **Rate caching** — Short TTL cache for identical requests.
+- **Labels & tracking** — Extend `CarrierProvider` with `createLabel()`, `trackShipment()`.
+- **OpenTelemetry** — Tracing across carrier calls.
 
 ---
 
@@ -171,16 +166,13 @@ npm install
 
 ### Configuration
 
-Copy `.env.example` and fill in your UPS credentials:
+Copy `.env.example` to `.env` and set:
 
-```bash
-cp .env.example .env
-```
+- `UPS_CLIENT_ID` — UPS API client ID  
+- `UPS_CLIENT_SECRET` — UPS API client secret  
+- `UPS_ACCOUNT_NUMBER` — UPS shipper account number  
 
-Required variables:
-- `UPS_CLIENT_ID` — UPS API client ID
-- `UPS_CLIENT_SECRET` — UPS API client secret
-- `UPS_ACCOUNT_NUMBER` — UPS shipper account number
+Optional: `UPS_BASE_URL`, `UPS_AUTH_URL`, `HTTP_TIMEOUT_MS`, `LOG_LEVEL`, etc.
 
 ### Usage
 
@@ -212,26 +204,27 @@ const result = await service.getRates({
       dimensions: { length: 12, width: 8, height: 6, unit: 'IN' },
     },
   ],
+  // Optional:
+  serviceLevel: 'GROUND',           // single service only
+  includeTransitTime: true,        // Shoptimeintransit/Ratetimeintransit + additionalinfo=timeintransit
+  carriers: ['UPS'],              // limit to specific carriers
 });
 
 if (result.ok) {
   console.log('Quotes:', result.value.quotes);
+  // Each quote: carrier, serviceLevel, serviceName, totalCost, baseCharge,
+  // surcharges, estimatedTransitDays?, guaranteedDelivery?, isNegotiatedRate, warnings
 } else {
-  console.error('Failed:', result.error.message);
+  console.error('Failed:', result.error.message, result.error.type);
 }
 ```
 
 ### Running Tests
 
 ```bash
-# Run all tests
-npm test
-
-# Run in watch mode
-npm run test:watch
-
-# Run with coverage
-npm run test:coverage
+npm test              # Run all tests
+npm run test:watch    # Watch mode
+npm run test:coverage # Coverage report
 ```
 
 ### Type Checking
@@ -244,17 +237,16 @@ npm run typecheck
 
 ## Test Coverage
 
-**45 integration tests** covering:
+**52 integration tests** (stubbed HTTP, no real API calls):
 
-| Category | Tests | What's verified |
-|----------|-------|----------------|
-| Request Mapping | 8 | UPS payload structure, address mapping, package mapping, multi-package |
-| Response Parsing | 7 | Multi-service normalisation, negotiated rates, transit days, warnings |
-| Token Lifecycle | 6 | Acquire, cache reuse, expiry refresh, credential encoding, 401 handling |
-| Error Handling | 8 | Auth failure, rate limit, HTTP 4xx/5xx, network error, timeout, JSON serialisation |
-| Validation | 6 | Empty packages, negative weight, missing fields, invalid country code |
-| Malformed Response | 4 | Missing fields, wrong structure, empty body, bad token response |
-| Use Case Integration | 4 | Full pipeline, empty registry, partial failures, carrier filtering |
-| Carrier Registry | 3 | Register/retrieve, duplicate rejection, operation filtering |
-
-All tests use stubbed HTTP — zero real API calls.
+| Category              | Count | What's verified |
+|-----------------------|-------|-----------------|
+| Request Mapping       | 9     | UPS payload, address/package mapping, Shop vs Rate path, v2409, auth headers |
+| Response Parsing      | 7     | Multi-service normalization, negotiated rates, transit days, warnings |
+| Token Lifecycle       | 6     | Acquire, cache reuse, expiry refresh, 401 handling |
+| Error Handling        | 9     | 401, 403, 429, 4xx/5xx, network, timeout, error JSON shape |
+| Validation            | 6     | Empty packages, invalid weight/address/country code |
+| Malformed Response    | 4     | Missing/wrong structure, bad token response |
+| Transit Time (path + query) | 4 | Shoptimeintransit, Ratetimeintransit, additionalinfo param |
+| Use Case Integration  | 4     | Full pipeline, empty registry, partial failures, carrier filter |
+| Carrier Registry      | 3     | Register/retrieve, duplicate rejection, operation filter |

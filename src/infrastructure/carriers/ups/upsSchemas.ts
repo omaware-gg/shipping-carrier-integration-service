@@ -76,6 +76,7 @@ export const rateRequestSchema = z.object({
       'SAVER',
     ])
     .optional(),
+  includeTransitTime: z.boolean().optional(),
   carriers: z.array(z.string()).optional(),
 });
 

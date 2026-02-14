@@ -40,6 +40,9 @@ export interface RateRequest {
   /** Optional: request specific service level only */
   readonly serviceLevel?: ServiceLevel;
 
+  /** Optional: request transit time in response (carrier-dependent; UPS uses Shoptimeintransit/Ratetimeintransit + additionalinfo) */
+  readonly includeTransitTime?: boolean;
+
   /** Optional: which carriers to query (defaults to all registered) */
   readonly carriers?: ReadonlyArray<string>;
 }

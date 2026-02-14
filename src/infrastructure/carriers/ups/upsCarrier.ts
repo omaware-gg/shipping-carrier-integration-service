@@ -34,6 +34,18 @@ import { UPSRequestMapper } from './upsMapper';
 import { UPSResponseMapper } from './upsMapper';
 import { rateRequestSchema, upsRateResponseSchema, UPSRatedShipment } from './upsSchemas';
 
+/** UPS path requestoption: Shop | Rate | Shoptimeintransit | Ratetimeintransit per API docs */
+type UPSRateRequestOption = 'Shop' | 'Rate' | 'Shoptimeintransit' | 'Ratetimeintransit';
+
+function resolveRequestOption(request: RateRequest): UPSRateRequestOption {
+  const wantTransit = request.includeTransitTime === true;
+  const singleService = !!request.serviceLevel;
+  if (wantTransit && singleService) return 'Ratetimeintransit';
+  if (wantTransit && !singleService) return 'Shoptimeintransit';
+  if (singleService) return 'Rate';
+  return 'Shop';
+}
+
 export class UPSCarrier implements CarrierProvider {
   readonly carrierId = 'UPS';
   readonly carrierName = 'United Parcel Service';
@@ -100,9 +112,13 @@ export class UPSCarrier implements CarrierProvider {
 
     // Step 4: Call UPS Rating API
     // Docs: version (path) = v2409; requestoption (path) = Shop | Rate | Ratetimeintransit | Shoptimeintransit
-    const requestOption = request.serviceLevel ? 'Rate' : 'Shop';
+    // Query: additionalinfo=timeintransit when transit time is requested
     const rateVersion = 'v2409';
-    const url = `${this.config.baseUrl}/api/rating/${rateVersion}/${requestOption}`;
+    const requestOption = resolveRequestOption(request);
+    const basePath = `${this.config.baseUrl}/api/rating/${rateVersion}/${requestOption}`;
+    const url = request.includeTransitTime
+      ? `${basePath}?additionalinfo=timeintransit`
+      : basePath;
 
     try {
       const response = await this.httpClient.request({

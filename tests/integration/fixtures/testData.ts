@@ -64,6 +64,19 @@ export const groundOnlyRateRequest: RateRequest = {
   serviceLevel: 'GROUND',
 };
 
+/** Rate request with includeTransitTime for Shoptimeintransit path + query param */
+export const shopWithTransitRequest: RateRequest = {
+  ...validRateRequest,
+  includeTransitTime: true,
+};
+
+/** Rate request for single service with transit (Ratetimeintransit path + query param) */
+export const rateWithTransitRequest: RateRequest = {
+  ...validRateRequest,
+  serviceLevel: 'GROUND',
+  includeTransitTime: true,
+};
+
 export const multiPackageRateRequest: RateRequest = {
   origin: originAddress,
   destination: destinationAddress,
