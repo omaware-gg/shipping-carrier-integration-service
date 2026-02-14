@@ -1,0 +1,26 @@
+{
+  "name": "shipping-carrier-integration-service",
+  "version": "1.0.0",
+  "description": "Production-grade shipping carrier integration service with clean architecture",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "ts-node src/index.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint src/ tests/",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": ["shipping", "carrier", "ups", "fedex", "usps", "dhl", "rate-shopping"],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "typescript": "^5.3.3",
+    "vitest": "^1.2.0"
+  },
+  "dependencies": {
+    "zod": "^3.22.4"
+  }
+}
