@@ -76,9 +76,9 @@ export class UPSRequestMapper {
     const payload: Record<string, unknown> = {
       RateRequest: {
         Request: {
-          // "Shop" returns all services; "Rate" returns a specific one
+          // Path requestoption must match: Shop (all services) or Rate (single service). v2409 per API docs.
           RequestOption: request.serviceLevel ? 'Rate' : 'Shop',
-          SubVersion: '2205',
+          SubVersion: '2409',
           TransactionReference: {
             CustomerContext: `rate-${Date.now()}`,
           },

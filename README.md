@@ -1,6 +1,6 @@
 # Shipping Carrier Integration Service
 
-A production-grade TypeScript service that wraps the UPS Rating API and is designed for multi-carrier extensibility (FedEx, USPS, DHL). Built with clean architecture, strong typing, token lifecycle management, and comprehensive integration tests.
+A service that wraps the UPS Rating API and is designed for multi-carrier extensibility (FedEx, USPS, DHL). Built with clean architecture, strong typing, token lifecycle management, and comprehensive integration tests.
 
 ---
 
@@ -10,22 +10,22 @@ The project follows **Hexagonal Architecture** (Ports & Adapters) with clear lay
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│                  Application Layer                   │
-│            (Use Cases — GetRatesUseCase)             │
+│                  Application Layer                  │
+│            (Use Cases — GetRatesUseCase)            │
 │  Depends only on domain interfaces, never on infra  │
 ├─────────────────────────────────────────────────────┤
-│                    Domain Layer                      │
-│   Models: Address, Package, RateQuote, RateRequest   │
-│   Interfaces: CarrierProvider, CarrierRegistry       │
-│   Errors: CarrierError (structured, typed)           │
+│                    Domain Layer                     │
+│   Models: Address, Package, RateQuote, RateRequest  │
+│   Interfaces: CarrierProvider, CarrierRegistry      │
+│   Errors: CarrierError (structured, typed)          │
 ├─────────────────────────────────────────────────────┤
-│                Infrastructure Layer                  │
-│   UPS: UPSCarrier, UPSMapper, UPSOAuthClient         │
-│   HTTP: HttpClient abstraction + FetchHttpClient     │
-│   Config: Environment-based configuration            │
+│                Infrastructure Layer                 │
+│   UPS: UPSCarrier, UPSMapper, UPSOAuthClient        │
+│   HTTP: HttpClient abstraction + FetchHttpClient    │
+│   Config: Environment-based configuration           │
 ├─────────────────────────────────────────────────────┤
-│                   Shared Layer                       │
-│   Logger, Result<T, E> type                          │
+│                   Shared Layer                      │
+│   Logger, Result<T, E> type                         │
 └─────────────────────────────────────────────────────┘
 ```
 
@@ -46,7 +46,7 @@ The project follows **Hexagonal Architecture** (Ports & Adapters) with clear lay
 src/
   domain/
     models/
-      address.ts          # Normalized shipping address
+      address.ts          # Normalised shipping address
       package.ts          # Package weight, dimensions, type
       rate.ts             # RateRequest, RateQuote, RateResponse
     carriers/
@@ -102,7 +102,7 @@ The UPS API uses deeply nested objects with codes like `"03"` for Ground. The ca
 
 ### 4. HttpClient as Test Seam
 
-The `HttpClient` interface is the critical testing boundary. Tests inject `MockHttpClient` to control every HTTP response. This enables full pipeline testing — from Zod validation through mapping to response normalization — without network calls.
+The `HttpClient` interface is the critical testing boundary. Tests inject `MockHttpClient` to control every HTTP response. This enables full pipeline testing — from Zod validation through mapping to response normalisation — without network calls.
 
 ### 5. Zod for Runtime Validation
 
@@ -249,9 +249,9 @@ npm run typecheck
 | Category | Tests | What's verified |
 |----------|-------|----------------|
 | Request Mapping | 8 | UPS payload structure, address mapping, package mapping, multi-package |
-| Response Parsing | 7 | Multi-service normalization, negotiated rates, transit days, warnings |
+| Response Parsing | 7 | Multi-service normalisation, negotiated rates, transit days, warnings |
 | Token Lifecycle | 6 | Acquire, cache reuse, expiry refresh, credential encoding, 401 handling |
-| Error Handling | 8 | Auth failure, rate limit, HTTP 4xx/5xx, network error, timeout, JSON serialization |
+| Error Handling | 8 | Auth failure, rate limit, HTTP 4xx/5xx, network error, timeout, JSON serialisation |
 | Validation | 6 | Empty packages, negative weight, missing fields, invalid country code |
 | Malformed Response | 4 | Missing fields, wrong structure, empty body, bad token response |
 | Use Case Integration | 4 | Full pipeline, empty registry, partial failures, carrier filtering |

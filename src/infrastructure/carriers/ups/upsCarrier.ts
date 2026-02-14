@@ -99,7 +99,10 @@ export class UPSCarrier implements CarrierProvider {
     }
 
     // Step 4: Call UPS Rating API
-    const url = `${this.config.baseUrl}/api/rating/v2205/Shop`;
+    // Docs: version (path) = v2409; requestoption (path) = Shop | Rate | Ratetimeintransit | Shoptimeintransit
+    const requestOption = request.serviceLevel ? 'Rate' : 'Shop';
+    const rateVersion = 'v2409';
+    const url = `${this.config.baseUrl}/api/rating/${rateVersion}/${requestOption}`;
 
     try {
       const response = await this.httpClient.request({
@@ -108,7 +111,8 @@ export class UPSCarrier implements CarrierProvider {
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${accessToken}`,
-          transId: `txn-${Date.now()}`,
+          // transId: unique request id, max 32 chars per API docs
+          transId: `txn-${Date.now()}`.slice(0, 32),
           transactionSrc: 'shipping-integration-service',
         },
         body: upsRequest,
@@ -125,6 +129,16 @@ export class UPSCarrier implements CarrierProvider {
           message: 'UPS returned 401 — access token may have expired',
           statusCode: 401,
           retryable: true,
+        });
+      }
+
+      if (response.status === 403) {
+        throw new CarrierError({
+          type: CarrierErrorType.AUTH,
+          carrier: 'UPS',
+          message: 'UPS returned 403 — Blocked Merchant or access forbidden',
+          statusCode: 403,
+          retryable: false,
         });
       }
 

@@ -191,6 +191,27 @@ describe('UPS Request Mapping', () => {
     );
     expect(rateRequests[0].headers?.['Content-Type']).toBe('application/json');
   });
+
+  it('should use path /Shop when no service level and /Rate when service level set (API path params)', async () => {
+    stubSuccessfulRateCall();
+
+    await upsCarrier.getRates(validRateRequest);
+    const shopRequests = mockHttp.getRequestsTo('rating');
+    expect(shopRequests[0].url).toContain('/Shop');
+
+    mockHttp.reset();
+    stubSuccessfulRateCall(singleRateResponse);
+    await upsCarrier.getRates(groundOnlyRateRequest);
+    const rateRequests = mockHttp.getRequestsTo('rating');
+    expect(rateRequests[0].url).toContain('/Rate');
+  });
+
+  it('should use API version v2409 in rating URL', async () => {
+    stubSuccessfulRateCall();
+    await upsCarrier.getRates(validRateRequest);
+    const rateRequests = mockHttp.getRequestsTo('rating');
+    expect(rateRequests[0].url).toContain('/v2409/');
+  });
 });
 
 // ═══════════════════════════════════════════
@@ -451,6 +472,24 @@ describe('UPS Error Handling', () => {
       expect(carrierErr.type).toBe(CarrierErrorType.HTTP);
       expect(carrierErr.statusCode).toBe(500);
       expect(carrierErr.retryable).toBe(true); // 5xx is retryable
+    }
+  });
+
+  it('should throw AUTH error on 403 Blocked Merchant', async () => {
+    mockHttp
+      .onUrlRespond('oauth/token', 200, tokenResponse)
+      .onUrlRespond('rating', 403, { error: 'Blocked Merchant' });
+
+    try {
+      await upsCarrier.getRates(validRateRequest);
+      expect.fail('Should have thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(CarrierError);
+      const carrierErr = err as CarrierError;
+      expect(carrierErr.type).toBe(CarrierErrorType.AUTH);
+      expect(carrierErr.statusCode).toBe(403);
+      expect(carrierErr.message).toContain('403');
+      expect(carrierErr.retryable).toBe(false);
     }
   });
 
